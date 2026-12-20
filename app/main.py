@@ -458,9 +458,12 @@ def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(curr
         raise HTTPException(403, "You can only delete your own videos")
     for filename in (video.filename, video.thumb):
         if filename:
-            path = os.path.join(MEDIA_DIR, os.path.basename(filename))
-            if os.path.isfile(path):
-                os.remove(path)
+            if storage.R2_ENABLED:
+                storage.delete_file(os.path.basename(filename))
+            else:
+                path = os.path.join(MEDIA_DIR, os.path.basename(filename))
+                if os.path.isfile(path):
+                    os.remove(path)
     db.delete(video)
     db.commit()
     return RedirectResponse(f"/c/{user.username}", status_code=303)
@@ -468,7 +471,43 @@ def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(curr
 
 @app.get("/media/{name}")
 def media(name: str, request: Request):
-    path = os.path.join(MEDIA_DIR, safe_name(name))
+    key = safe_name(name)
+    if storage.R2_ENABLED:
+        public = storage.public_url(key)
+        if public:
+            return RedirectResponse(public, status_code=307)
+        try:
+            result = storage.get_file(key, request.headers.get("range"))
+        except Exception as exc:
+            error = getattr(exc, "response", {}) or {}
+            code = error.get("Error", {}).get("Code")
+            if code in {"NoSuchKey", "404", "NotFound"}:
+                raise HTTPException(404, "File not found")
+            if code in {"InvalidRange", "416"}:
+                raise HTTPException(416, "Requested range is not satisfiable")
+            raise HTTPException(502, "Could not retrieve media from Cloudflare R2.")
+        body = result["Body"]
+        headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400"}
+        if result.get("ContentLength") is not None:
+            headers["Content-Length"] = str(result["ContentLength"])
+        if result.get("ContentRange"):
+            headers["Content-Range"] = result["ContentRange"]
+        if result.get("ETag"):
+            headers["ETag"] = result["ETag"]
+        mime = result.get("ContentType") or mimetypes.guess_type(key)[0] or "application/octet-stream"
+
+        def stream_r2():
+            try:
+                for chunk in body.iter_chunks(chunk_size=CHUNK):
+                    if chunk:
+                        yield chunk
+            finally:
+                body.close()
+
+        return StreamingResponse(stream_r2(), status_code=206 if result.get("ContentRange") else 200,
+                                 media_type=mime, headers=headers)
+
+    path = os.path.join(MEDIA_DIR, key)
     if not os.path.isfile(path):
         raise HTTPException(404, "File not found")
     size = os.path.getsize(path)
