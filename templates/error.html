@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · stromx{% endblock %}
+{% block content %}
+<div class="empty">
+  <h1 class="error-code">{{ code }}</h1>
+  <p class="muted">{{ message }}</p>
+  <a class="btn primary" href="/">Back to stromx</a>
+</div>
+{% endblock %}
