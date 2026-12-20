@@ -3,6 +3,7 @@ import unittest
 from app.main import fmt_count, parse_range, valid_file_signature
 from app.security import hash_password, verify_password
 from app.db import normalize_database_url
+from app import storage
 
 
 
@@ -20,6 +21,12 @@ class DatabaseUrlTests(unittest.TestCase):
     def test_sqlite_url_is_unchanged(self):
         url = "sqlite:///./data/stromx.db"
         self.assertEqual(normalize_database_url(url), url)
+
+
+class StorageModeTests(unittest.TestCase):
+    def test_local_storage_is_default_without_r2_credentials(self):
+        self.assertFalse(storage.R2_ENABLED)
+        self.assertIsNone(storage.public_url("sample.mp4"))
 
 
 class FormattingTests(unittest.TestCase):
