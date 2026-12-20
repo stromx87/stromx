@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · stromx{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ heading }}</h1>
+  {% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}
+</div>
+
+{% if videos %}
+<div class="grid">
+  {% for v in videos %}{% include "_card.html" %}{% endfor %}
+</div>
+{% else %}
+<div class="empty">
+  <h2>Nothing here yet</h2>
+  <p class="muted">Be the first to publish a video on stromx.</p>
+  {% if user %}
+    <a class="btn primary" href="/upload">Upload a video</a>
+  {% else %}
+    <a class="btn primary" href="/signup">Create an account</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
