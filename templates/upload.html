@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Upload · stromx{% endblock %}
+{% block content %}
+<div class="narrow">
+  <div class="page-head">
+    <h1>Upload a video</h1>
+    <p class="muted">MP4, WebM, OGG or MOV up to {{ max_mb }} MB. A thumbnail is optional.</p>
+  </div>
+
+  {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="/upload" enctype="multipart/form-data" class="form">
+    <label>Title
+      <input type="text" name="title" maxlength="200" required placeholder="Give your video a clear title">
+    </label>
+    <label>Description
+      <textarea name="description" rows="4" maxlength="5000" placeholder="Tell viewers what this video is about"></textarea>
+    </label>
+    <label>Video file
+      <input type="file" name="file" accept="video/mp4,video/webm,video/ogg,video/quicktime" required>
+    </label>
+    <label>Thumbnail (optional)
+      <input type="file" name="thumbnail" accept="image/jpeg,image/png,image/webp">
+    </label>
+    <button class="btn primary" type="submit">Publish video</button>
+  </form>
+</div>
+{% endblock %}
