@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}stromx — watch, share, create{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css?v=1">
+<link rel="icon" href="/static/favicon.svg?v=1">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <span class="brand-mark">s</span><span class="brand-text">stromx</span>
+  </a>
+
+  <form class="search" action="/search" method="get" role="search">
+    <input type="search" name="q" value="{{ q|default('') }}" placeholder="Search videos and channels" aria-label="Search">
+    <button type="submit" aria-label="Search">&#9906;</button>
+  </form>
+
+  <nav class="actions">
+    <a class="link" href="/trending">Trending</a>
+    {% if user %}
+      <a class="btn ghost" href="/upload">Upload</a>
+      <a class="avatar" href="/c/{{ user.username }}" title="{{ user.display_name }}">{{ user.initial }}</a>
+      <form method="post" action="/logout"><button class="btn ghost" type="submit">Log out</button></form>
+    {% else %}
+      <a class="btn ghost" href="/login">Log in</a>
+      <a class="btn primary" href="/signup">Sign up</a>
+    {% endif %}
+  </nav>
+</header>
+
+<main class="{% block main_class %}wrap{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="foot">
+  <span>stromx v{{ app_version }}</span>
+  <span class="dot">·</span>
+  <span>build {{ build_stamp }}</span>
+  <span class="dot">·</span>
+  <a href="/healthz">status</a>
+</footer>
+</body>
+</html>
