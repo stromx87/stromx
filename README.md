@@ -19,11 +19,11 @@ Optional demo data (requires ffmpeg to create sample clips):
 python seed.py
 ```
 
-Demo login: `stromx` / `stromx123`.
+Demo accounts can be created locally with `python seed.py`. Change their sample passwords before exposing a seeded instance publicly.
 
 ## Environment variables
 
-- `STROMX_SECRET`: session signing key; replace the development default before production.
+- `STROMX_SECRET`: required strong session signing key in production.
 - `STROMX_DATA_DIR`: database and uploaded-media directory (default `./data`).
 - `STROMX_MAX_VIDEO_MB`: maximum upload size (default `200`).
 - `STROMX_HTTPS`: set to `1` to mark session cookies HTTPS-only.
@@ -31,7 +31,7 @@ Demo login: `stromx` / `stromx123`.
 
 ## Deployment
 
-The repository includes `render.yaml` for Render Blueprint deployment. Configure persistent storage for `STROMX_DATA_DIR`; otherwise local uploads may be lost on redeploy. Set a strong `STROMX_SECRET` in the hosting environment.
+The included free Render service uses ephemeral storage: SQLite data and uploaded videos are lost when the service restarts, spins down, or redeploys. This is suitable only for preview/testing. For a real launch, use a paid Render service with a persistent disk or move the database and media to durable managed services. Set `STROMX_SECRET` in the hosting environment.
 
 ## Project structure
 

@@ -12,6 +12,7 @@
   {% if error %}<div class="alert">{{ error }}</div>{% endif %}
 
   <form method="post" action="{{ '/signup' if mode == 'signup' else '/login' }}" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>Username
       <input type="text" name="username" required autofocus
              value="{{ username|default('') }}"
@@ -24,7 +25,7 @@
       </label>
     {% endif %}
     <label>Password
-      <input type="password" name="password" required minlength="6" placeholder="At least 6 characters">
+      <input type="password" name="password" required minlength="8" placeholder="At least 6 characters">
     </label>
     <button class="btn primary" type="submit">{{ 'Sign up' if mode == 'signup' else 'Log in' }}</button>
   </form>

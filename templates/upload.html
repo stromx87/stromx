@@ -10,6 +10,7 @@
   {% if error %}<div class="alert">{{ error }}</div>{% endif %}
 
   <form method="post" action="/upload" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>Title
       <input type="text" name="title" maxlength="200" required placeholder="Give your video a clear title">
     </label>

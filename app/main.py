@@ -3,6 +3,9 @@ import mimetypes
 import os
 import re
 import uuid
+import secrets
+import time
+from collections import defaultdict, deque
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
@@ -19,7 +22,9 @@ from .security import hash_password, verify_password
 
 APP_VERSION = "1.0.1"
 BUILD_STAMP = "2026-12-20"
-SECRET_KEY = os.environ.get("STROMX_SECRET", "change-this-secret-before-going-live")
+SECRET_KEY = os.environ.get("STROMX_SECRET") or secrets.token_urlsafe(48)
+if (os.environ.get("RENDER") or os.environ.get("ENVIRONMENT") == "production") and not os.environ.get("STROMX_SECRET"):
+    raise RuntimeError("STROMX_SECRET must be set in production.")
 COOKIE_SECURE = os.environ.get("STROMX_HTTPS", "0") == "1"
 MAX_VIDEO_MB = int(os.environ.get("STROMX_MAX_VIDEO_MB", "200"))
 MAX_IMAGE_MB = 5
@@ -75,9 +80,29 @@ templates.env.filters["size"] = fmt_size
 
 def render(request: Request, name: str, status_code: int = 200, **ctx):
     ctx.setdefault("user", None)
-    ctx.update(app_version=APP_VERSION, build_stamp=BUILD_STAMP)
+    csrf_token = request.session.get("_csrf_token") or secrets.token_urlsafe(32)
+    request.session["_csrf_token"] = csrf_token
+    ctx.update(app_version=APP_VERSION, build_stamp=BUILD_STAMP, csrf_token=csrf_token)
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)
 
+
+async def csrf_protect(request: Request):
+    form = await request.form()
+    supplied = str(form.get("csrf_token", ""))
+    expected = request.session.get("_csrf_token", "")
+    if not expected or not secrets.compare_digest(supplied, expected):
+        raise HTTPException(403, "Form session expired. Refresh and try again.")
+
+_auth_attempts = defaultdict(deque)
+def auth_rate_limit(request: Request):
+    key = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    attempts = _auth_attempts[key]
+    while attempts and now - attempts[0] > 600:
+        attempts.popleft()
+    if len(attempts) >= 10:
+        raise HTTPException(429, "Too many login/signup attempts. Try again in 10 minutes.")
+    attempts.append(now)
 
 def current_user(request: Request, db: Session = Depends(get_db)):
     uid = request.session.get("uid")
@@ -194,17 +219,17 @@ def signup_form(request: Request, user=Depends(current_user)):
     return render(request, "auth.html", mode="signup", user=user)
 
 
-@app.post("/signup")
+@app.post("/signup", dependencies=[Depends(csrf_protect), Depends(auth_rate_limit)])
 def signup(request: Request, username: str = Form(...), display_name: str = Form(""),
            password: str = Form(...), db: Session = Depends(get_db)):
-    username = username.strip().lstrip("@")
+    username = username.strip().lstrip("@").lower()
     display_name = (display_name or "").strip() or username
     if not USERNAME_RE.fullmatch(username):
         return render(request, "auth.html", mode="signup",
                       error="Username must be 3-20 characters: letters, numbers or underscore.",
                       username=username, display_name=display_name)
-    if len(password) < 6:
-        return render(request, "auth.html", mode="signup", error="Password must be at least 6 characters.",
+    if len(password) < 8:
+        return render(request, "auth.html", mode="signup", error="Password must be at least 8 characters.",
                       username=username, display_name=display_name)
     user = m.User(username=username, display_name=display_name[:60], password_hash=hash_password(password))
     db.add(user)
@@ -223,7 +248,7 @@ def login_form(request: Request, user=Depends(current_user)):
     return render(request, "auth.html", mode="login", user=user)
 
 
-@app.post("/login")
+@app.post("/login", dependencies=[Depends(csrf_protect), Depends(auth_rate_limit)])
 def login(request: Request, username: str = Form(...), password: str = Form(...),
           db: Session = Depends(get_db)):
     user = (db.query(m.User).filter(func.lower(m.User.username) ==
@@ -234,7 +259,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     return RedirectResponse("/", status_code=303)
 
 
-@app.post("/logout")
+@app.post("/logout", dependencies=[Depends(csrf_protect)])
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/", status_code=303)
@@ -246,8 +271,15 @@ def watch(video_id: int, request: Request, db: Session = Depends(get_db), user=D
              .filter(m.Video.id == video_id).first())
     if not video:
         raise HTTPException(404, "Video not found")
-    video.views = (video.views or 0) + 1
-    db.commit()
+    seen = request.session.get("viewed_videos", {})
+    now = int(time.time())
+    last = int(seen.get(str(video_id), 0)) if isinstance(seen, dict) else 0
+    if now - last >= 1800:
+        video.views = (video.views or 0) + 1
+        db.commit()
+        seen = {k: v for k, v in seen.items() if now - int(v) < 86400} if isinstance(seen, dict) else {}
+        seen[str(video_id)] = now
+        request.session["viewed_videos"] = dict(list(seen.items())[-100:])
     comments = (db.query(m.Comment).options(joinedload(m.Comment.user))
                 .filter(m.Comment.video_id == video.id)
                 .order_by(m.Comment.created_at.desc()).all())
@@ -268,7 +300,7 @@ def watch(video_id: int, request: Request, db: Session = Depends(get_db), user=D
                   like_count=likes, my_like=my_like, subscribed=subscribed, subs=subs, related=related)
 
 
-@app.post("/v/{video_id}/like")
+@app.post("/v/{video_id}/like", dependencies=[Depends(csrf_protect)])
 def like(video_id: int, value: int = Form(...), db: Session = Depends(get_db),
          user=Depends(current_user)):
     require_user(user)
@@ -287,7 +319,7 @@ def like(video_id: int, value: int = Form(...), db: Session = Depends(get_db),
     return RedirectResponse(f"/watch/{video_id}", status_code=303)
 
 
-@app.post("/v/{video_id}/comment")
+@app.post("/v/{video_id}/comment", dependencies=[Depends(csrf_protect)])
 def comment(video_id: int, body: str = Form(...), db: Session = Depends(get_db),
             user=Depends(current_user)):
     require_user(user)
@@ -305,7 +337,7 @@ def channel(username: str, request: Request, db: Session = Depends(get_db), user
     owner = db.query(m.User).filter(func.lower(m.User.username) == username.lower()).first()
     if not owner:
         raise HTTPException(404, "Channel not found")
-    videos = db.query(m.Video).filter(m.Video.owner_id == owner.id).order_by(m.Video.created_at.desc()).all()
+    videos = db.query(m.Video).options(joinedload(m.Video.owner)).filter(m.Video.owner_id == owner.id).order_by(m.Video.created_at.desc()).limit(100).all()
     subs = db.query(func.count(m.Subscription.id)).filter(m.Subscription.channel_id == owner.id).scalar() or 0
     subscribed = bool(user and db.query(m.Subscription).filter(
         m.Subscription.subscriber_id == user.id, m.Subscription.channel_id == owner.id).first())
@@ -313,7 +345,7 @@ def channel(username: str, request: Request, db: Session = Depends(get_db), user
                   subscribed=subscribed, total_views=sum(v.views or 0 for v in videos))
 
 
-@app.post("/subscribe/{channel_id}")
+@app.post("/subscribe/{channel_id}", dependencies=[Depends(csrf_protect)])
 def subscribe(channel_id: int, request: Request, db: Session = Depends(get_db),
               user=Depends(current_user)):
     require_user(user)
@@ -339,7 +371,7 @@ def upload_form(request: Request, user=Depends(current_user)):
     return render(request, "upload.html", user=user, max_mb=MAX_VIDEO_MB)
 
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(csrf_protect)])
 async def upload(title: str = Form(...), description: str = Form(""), file: UploadFile = File(...),
                  thumbnail: UploadFile | None = File(None), db: Session = Depends(get_db),
                  user=Depends(current_user)):
@@ -363,7 +395,7 @@ async def upload(title: str = Form(...), description: str = Form(""), file: Uplo
     return RedirectResponse(f"/watch/{video.id}", status_code=303)
 
 
-@app.post("/v/{video_id}/delete")
+@app.post("/v/{video_id}/delete", dependencies=[Depends(csrf_protect)])
 def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(current_user)):
     require_user(user)
     video = db.get(m.Video, video_id)

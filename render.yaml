@@ -13,10 +13,6 @@ services:
       - key: STROMX_HTTPS
         value: "1"
       - key: STROMX_DATA_DIR
-        value: /var/data
+        value: /tmp/stromx-data
       - key: STROMX_MAX_VIDEO_MB
         value: "100"
-    disk:
-      name: stromx-data
-      mountPath: /var/data
-      sizeGB: 1
