@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Search · stromx{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ heading }}</h1>
+  {% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}
+</div>
+
+{% if channels %}
+<div class="channel-strip">
+  {% for c in channels %}
+    <a class="channel-chip" href="/c/{{ c.username }}">
+      <span class="mini-avatar" style="--h: {{ (c.id * 67) % 360 }}">{{ c.initial }}</span>
+      <span>
+        <strong>{{ c.display_name }}</strong>
+        <small class="muted">@{{ c.username }}</small>
+      </span>
+    </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if videos %}
+<div class="grid">
+  {% for v in videos %}{% include "_card.html" %}{% endfor %}
+</div>
+{% elif q %}
+<div class="empty">
+  <h2>No matches for “{{ q }}”</h2>
+  <p class="muted">Try a shorter word or a channel name.</p>
+</div>
+{% else %}
+<div class="empty">
+  <h2>Search stromx</h2>
+  <p class="muted">Find videos by title, description or channel.</p>
+</div>
+{% endif %}
+{% endblock %}
