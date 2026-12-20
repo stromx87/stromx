@@ -1,0 +1,417 @@
+"""STROMX video sharing application."""
+import mimetypes
+import os
+import re
+import uuid
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import models as m
+from .db import BASE_DIR, MEDIA_DIR, Base, engine, get_db, utcnow
+from .security import hash_password, verify_password
+
+APP_VERSION = "1.0.1"
+BUILD_STAMP = "2026-12-20"
+SECRET_KEY = os.environ.get("STROMX_SECRET", "change-this-secret-before-going-live")
+COOKIE_SECURE = os.environ.get("STROMX_HTTPS", "0") == "1"
+MAX_VIDEO_MB = int(os.environ.get("STROMX_MAX_VIDEO_MB", "200"))
+MAX_IMAGE_MB = 5
+VIDEO_EXTS = {".mp4", ".webm", ".ogg", ".ogv", ".mov", ".m4v"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,20}$")
+CHUNK = 512 * 1024
+
+Base.metadata.create_all(bind=engine)
+app = FastAPI(title="STROMX", version=APP_VERSION, docs_url=None, redoc_url=None)
+app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, same_site="lax",
+                   https_only=COOKIE_SECURE, max_age=60 * 60 * 24 * 30)
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
+
+
+def fmt_count(n):
+    n = int(n or 0)
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}".rstrip("0").rstrip(".") + "M"
+    if n >= 1_000:
+        return f"{n / 1_000:.1f}".rstrip("0").rstrip(".") + "K"
+    return str(n)
+
+
+def ago(dt):
+    if not dt:
+        return ""
+    seconds = max(int((utcnow() - dt).total_seconds()), 0)
+    for limit, divisor, suffix in ((60, 1, "s"), (3600, 60, "m"), (86400, 3600, "h"),
+                                   (604800, 86400, "d"), (2592000, 604800, "w"),
+                                   (31536000, 2592000, "mo")):
+        if seconds < limit:
+            return f"{max(seconds // divisor, 1)}{suffix} ago"
+    return f"{seconds // 31536000}y ago"
+
+
+def fmt_size(n):
+    n = int(n or 0)
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.1f} GB"
+    if n >= 1024 ** 2:
+        return f"{n / 1024 ** 2:.1f} MB"
+    if n >= 1024:
+        return f"{n / 1024:.0f} KB"
+    return f"{n} bytes"
+
+
+templates.env.filters["fmt"] = fmt_count
+templates.env.filters["ago"] = ago
+templates.env.filters["size"] = fmt_size
+
+
+def render(request: Request, name: str, status_code: int = 200, **ctx):
+    ctx.setdefault("user", None)
+    ctx.update(app_version=APP_VERSION, build_stamp=BUILD_STAMP)
+    return templates.TemplateResponse(request, name, ctx, status_code=status_code)
+
+
+def current_user(request: Request, db: Session = Depends(get_db)):
+    uid = request.session.get("uid")
+    return db.get(m.User, int(uid)) if uid else None
+
+
+def require_user(user):
+    if not user:
+        raise HTTPException(status_code=303, headers={"Location": "/login"})
+    return user
+
+
+def safe_name(name: str) -> str:
+    return os.path.basename(name).replace("\\x00", "")
+
+
+def parse_range(header, size):
+    if not header or not header.startswith("bytes="):
+        return None
+    spec = header[6:].split(",", 1)[0].strip()
+    if "-" not in spec:
+        return None
+    start_s, end_s = spec.split("-", 1)
+    try:
+        if start_s == "":
+            length = int(end_s)
+            start, end = max(size - length, 0), size - 1
+        else:
+            start, end = int(start_s), int(end_s) if end_s else size - 1
+    except ValueError:
+        return None
+    end = min(end, size - 1)
+    return (start, end) if 0 <= start <= end and start < size else None
+
+
+def iter_file(path, start=0, length=None):
+    with open(path, "rb") as fh:
+        fh.seek(start)
+        remaining = length
+        while True:
+            if remaining is not None:
+                if remaining <= 0:
+                    return
+                data = fh.read(min(CHUNK, remaining))
+                remaining -= len(data)
+            else:
+                data = fh.read(CHUNK)
+            if not data:
+                return
+            yield data
+
+
+async def save_upload(upload: UploadFile, allowed, max_mb, prefix=""):
+    ext = os.path.splitext(upload.filename or "")[1].lower()
+    if ext not in allowed:
+        raise HTTPException(400, f"File type {ext or 'unknown'} not allowed. Use: {', '.join(sorted(allowed))}")
+    name = f"{prefix}{uuid.uuid4().hex}{ext}"
+    path = os.path.join(MEDIA_DIR, name)
+    size = 0
+    try:
+        with open(path, "wb") as out:
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if size > max_mb * 1024 * 1024:
+                    raise ValueError("too large")
+                out.write(chunk)
+    except ValueError:
+        if os.path.exists(path):
+            os.remove(path)
+        raise HTTPException(400, f"File is too large (max {max_mb} MB)")
+    if not size:
+        if os.path.exists(path):
+            os.remove(path)
+        raise HTTPException(400, "The uploaded file was empty")
+    return name, size
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request, db: Session = Depends(get_db), user=Depends(current_user)):
+    videos = (db.query(m.Video).options(joinedload(m.Video.owner))
+              .order_by(m.Video.created_at.desc()).limit(48).all())
+    return render(request, "index.html", user=user, videos=videos,
+                  heading="Latest on STROMX", subtitle="Fresh uploads from creators")
+
+
+@app.get("/trending", response_class=HTMLResponse)
+def trending(request: Request, db: Session = Depends(get_db), user=Depends(current_user)):
+    videos = (db.query(m.Video).options(joinedload(m.Video.owner))
+              .order_by(m.Video.views.desc(), m.Video.created_at.desc()).limit(48).all())
+    return render(request, "index.html", user=user, videos=videos,
+                  heading="Trending", subtitle="Most watched on STROMX")
+
+
+@app.get("/search", response_class=HTMLResponse)
+def search(request: Request, q: str = "", db: Session = Depends(get_db), user=Depends(current_user)):
+    q = q.strip()
+    videos, channels = [], []
+    if q:
+        term = f"%{q}%"
+        videos = (db.query(m.Video).options(joinedload(m.Video.owner))
+                  .join(m.User, m.Video.owner_id == m.User.id)
+                  .filter(or_(m.Video.title.ilike(term), m.Video.description.ilike(term),
+                              m.User.username.ilike(term), m.User.display_name.ilike(term)))
+                  .order_by(m.Video.views.desc()).limit(48).all())
+        channels = (db.query(m.User).filter(or_(m.User.username.ilike(term),
+                                                m.User.display_name.ilike(term))).limit(6).all())
+    return render(request, "search.html", user=user, videos=videos, channels=channels, q=q,
+                  heading=f"Results for “{q}”" if q else "Search",
+                  subtitle=f"{len(videos)} video(s) found" if q else "Type something to search")
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_form(request: Request, user=Depends(current_user)):
+    return render(request, "auth.html", mode="signup", user=user)
+
+
+@app.post("/signup")
+def signup(request: Request, username: str = Form(...), display_name: str = Form(""),
+           password: str = Form(...), db: Session = Depends(get_db)):
+    username = username.strip().lstrip("@")
+    display_name = (display_name or "").strip() or username
+    if not USERNAME_RE.fullmatch(username):
+        return render(request, "auth.html", mode="signup",
+                      error="Username must be 3-20 characters: letters, numbers or underscore.",
+                      username=username, display_name=display_name)
+    if len(password) < 6:
+        return render(request, "auth.html", mode="signup", error="Password must be at least 6 characters.",
+                      username=username, display_name=display_name)
+    user = m.User(username=username, display_name=display_name[:60], password_hash=hash_password(password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return render(request, "auth.html", mode="signup", error="That username is already taken.",
+                      username=username, display_name=display_name)
+    request.session["uid"] = user.id
+    return RedirectResponse("/", status_code=303)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_form(request: Request, user=Depends(current_user)):
+    return render(request, "auth.html", mode="login", user=user)
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(...), password: str = Form(...),
+          db: Session = Depends(get_db)):
+    user = (db.query(m.User).filter(func.lower(m.User.username) ==
+            username.strip().lstrip("@").lower()).first())
+    if not user or not verify_password(password, user.password_hash):
+        return render(request, "auth.html", mode="login", error="Wrong username or password.", username=username)
+    request.session["uid"] = user.id
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.get("/watch/{video_id}", response_class=HTMLResponse)
+def watch(video_id: int, request: Request, db: Session = Depends(get_db), user=Depends(current_user)):
+    video = (db.query(m.Video).options(joinedload(m.Video.owner))
+             .filter(m.Video.id == video_id).first())
+    if not video:
+        raise HTTPException(404, "Video not found")
+    video.views = (video.views or 0) + 1
+    db.commit()
+    comments = (db.query(m.Comment).options(joinedload(m.Comment.user))
+                .filter(m.Comment.video_id == video.id)
+                .order_by(m.Comment.created_at.desc()).all())
+    likes = (db.query(func.count(m.Like.id))
+             .filter(m.Like.video_id == video.id, m.Like.value == 1).scalar() or 0)
+    my_like, subscribed = 0, False
+    if user:
+        row = db.query(m.Like).filter(m.Like.video_id == video.id, m.Like.user_id == user.id).first()
+        my_like = row.value if row else 0
+        subscribed = db.query(m.Subscription).filter(
+            m.Subscription.subscriber_id == user.id,
+            m.Subscription.channel_id == video.owner_id).first() is not None
+    subs = db.query(func.count(m.Subscription.id)).filter(
+        m.Subscription.channel_id == video.owner_id).scalar() or 0
+    related = (db.query(m.Video).options(joinedload(m.Video.owner))
+               .filter(m.Video.id != video.id).order_by(m.Video.views.desc()).limit(8).all())
+    return render(request, "watch.html", user=user, v=video, comments=comments,
+                  like_count=likes, my_like=my_like, subscribed=subscribed, subs=subs, related=related)
+
+
+@app.post("/v/{video_id}/like")
+def like(video_id: int, value: int = Form(...), db: Session = Depends(get_db),
+         user=Depends(current_user)):
+    require_user(user)
+    video = db.get(m.Video, video_id)
+    if not video:
+        raise HTTPException(404)
+    value = 1 if value >= 0 else -1
+    row = db.query(m.Like).filter(m.Like.video_id == video_id, m.Like.user_id == user.id).first()
+    if row and row.value == value:
+        db.delete(row)
+    elif row:
+        row.value = value
+    else:
+        db.add(m.Like(user_id=user.id, video_id=video_id, value=value))
+    db.commit()
+    return RedirectResponse(f"/watch/{video_id}", status_code=303)
+
+
+@app.post("/v/{video_id}/comment")
+def comment(video_id: int, body: str = Form(...), db: Session = Depends(get_db),
+            user=Depends(current_user)):
+    require_user(user)
+    if not db.get(m.Video, video_id):
+        raise HTTPException(404)
+    body = body.strip()
+    if body:
+        db.add(m.Comment(video_id=video_id, user_id=user.id, body=body[:2000]))
+        db.commit()
+    return RedirectResponse(f"/watch/{video_id}#comments", status_code=303)
+
+
+@app.get("/c/{username}", response_class=HTMLResponse)
+def channel(username: str, request: Request, db: Session = Depends(get_db), user=Depends(current_user)):
+    owner = db.query(m.User).filter(func.lower(m.User.username) == username.lower()).first()
+    if not owner:
+        raise HTTPException(404, "Channel not found")
+    videos = db.query(m.Video).filter(m.Video.owner_id == owner.id).order_by(m.Video.created_at.desc()).all()
+    subs = db.query(func.count(m.Subscription.id)).filter(m.Subscription.channel_id == owner.id).scalar() or 0
+    subscribed = bool(user and db.query(m.Subscription).filter(
+        m.Subscription.subscriber_id == user.id, m.Subscription.channel_id == owner.id).first())
+    return render(request, "channel.html", user=user, owner=owner, videos=videos, subs=subs,
+                  subscribed=subscribed, total_views=sum(v.views or 0 for v in videos))
+
+
+@app.post("/subscribe/{channel_id}")
+def subscribe(channel_id: int, request: Request, db: Session = Depends(get_db),
+              user=Depends(current_user)):
+    require_user(user)
+    owner = db.get(m.User, channel_id)
+    if not owner:
+        raise HTTPException(404)
+    back = request.headers.get("referer") or f"/c/{owner.username}"
+    if owner.id == user.id:
+        return RedirectResponse(back, status_code=303)
+    row = db.query(m.Subscription).filter(
+        m.Subscription.subscriber_id == user.id, m.Subscription.channel_id == channel_id).first()
+    if row:
+        db.delete(row)
+    else:
+        db.add(m.Subscription(subscriber_id=user.id, channel_id=channel_id))
+    db.commit()
+    return RedirectResponse(back, status_code=303)
+
+
+@app.get("/upload", response_class=HTMLResponse)
+def upload_form(request: Request, user=Depends(current_user)):
+    require_user(user)
+    return render(request, "upload.html", user=user, max_mb=MAX_VIDEO_MB)
+
+
+@app.post("/upload")
+async def upload(title: str = Form(...), description: str = Form(""), file: UploadFile = File(...),
+                 thumbnail: UploadFile | None = File(None), db: Session = Depends(get_db),
+                 user=Depends(current_user)):
+    require_user(user)
+    title = title.strip()
+    if not title:
+        raise HTTPException(400, "A title is required")
+    filename, size = await save_upload(file, VIDEO_EXTS, MAX_VIDEO_MB)
+    thumb = None
+    if thumbnail and thumbnail.filename:
+        try:
+            thumb, _ = await save_upload(thumbnail, IMAGE_EXTS, MAX_IMAGE_MB, prefix="t_")
+        except HTTPException:
+            os.remove(os.path.join(MEDIA_DIR, filename))
+            raise
+    video = m.Video(owner_id=user.id, title=title[:200], description=description.strip()[:5000],
+                    filename=filename, thumb=thumb,
+                    mime=mimetypes.guess_type(filename)[0] or "video/mp4", size=size)
+    db.add(video)
+    db.commit()
+    return RedirectResponse(f"/watch/{video.id}", status_code=303)
+
+
+@app.post("/v/{video_id}/delete")
+def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(current_user)):
+    require_user(user)
+    video = db.get(m.Video, video_id)
+    if not video:
+        raise HTTPException(404)
+    if video.owner_id != user.id:
+        raise HTTPException(403, "You can only delete your own videos")
+    for filename in (video.filename, video.thumb):
+        if filename:
+            path = os.path.join(MEDIA_DIR, os.path.basename(filename))
+            if os.path.isfile(path):
+                os.remove(path)
+    db.delete(video)
+    db.commit()
+    return RedirectResponse(f"/c/{user.username}", status_code=303)
+
+
+@app.get("/media/{name}")
+def media(name: str, request: Request):
+    path = os.path.join(MEDIA_DIR, safe_name(name))
+    if not os.path.isfile(path):
+        raise HTTPException(404, "File not found")
+    size = os.path.getsize(path)
+    mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400"}
+    rng = parse_range(request.headers.get("range"), size)
+    if rng:
+        start, end = rng
+        headers.update({"Content-Range": f"bytes {start}-{end}/{size}",
+                        "Content-Length": str(end - start + 1)})
+        return StreamingResponse(iter_file(path, start, end - start + 1), status_code=206,
+                                 media_type=mime, headers=headers)
+    headers["Content-Length"] = str(size)
+    return StreamingResponse(iter_file(path), media_type=mime, headers=headers)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok", "app": "stromx", "version": APP_VERSION}
+
+
+@app.exception_handler(404)
+def not_found(request: Request, exc):
+    return render(request, "error.html", status_code=404, code=404,
+                  message=getattr(exc, "detail", "Page not found"))
+
+
+@app.exception_handler(403)
+def forbidden(request: Request, exc):
+    return render(request, "error.html", status_code=403, code=403,
+                  message=getattr(exc, "detail", "You are not allowed to do that"))
