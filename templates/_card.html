@@ -1,0 +1,17 @@
+<a class="card" href="/watch/{{ v.id }}">
+  <div class="thumb" style="--h: {{ (v.id * 47) % 360 }}">
+    {% if v.thumb %}
+      <img src="/media/{{ v.thumb }}" alt="" loading="lazy">
+    {% else %}
+      <span class="thumb-letter">{{ v.title[0]|upper }}</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <div class="mini-avatar" style="--h: {{ (v.owner.id * 67) % 360 }}">{{ v.owner.initial }}</div>
+    <div class="card-text">
+      <h3 class="card-title">{{ v.title }}</h3>
+      <div class="meta">{{ v.owner.display_name }}</div>
+      <div class="meta">{{ v.views|fmt }} views · {{ v.created_at|ago }}</div>
+    </div>
+  </div>
+</a>
