@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ owner.display_name }} · stromx{% endblock %}
+{% block content %}
+<div class="channel-head">
+  <div class="mini-avatar big" style="--h: {{ (owner.id * 67) % 360 }}">{{ owner.initial }}</div>
+  <div class="channel-info">
+    <h1>{{ owner.display_name }}</h1>
+    <p class="muted">@{{ owner.username }} · {{ subs|fmt }} subscribers · {{ videos|length }} videos · {{ total_views|fmt }} views</p>
+    {% if owner.bio %}<p class="channel-bio">{{ owner.bio }}</p>{% endif %}
+  </div>
+  {% if user and user.id == owner.id %}
+    <a class="btn primary" href="/upload">Upload</a>
+  {% else %}
+    <form method="post" action="/subscribe/{{ owner.id }}">
+      <button class="btn {{ 'ghost' if subscribed else 'primary' }}" type="submit">
+        {{ 'Subscribed' if subscribed else 'Subscribe' }}
+      </button>
+    </form>
+  {% endif %}
+</div>
+
+{% if videos %}
+<div class="grid">
+  {% for v in videos %}
+    {% include "_card.html" %}
+    {% if user and user.id == v.owner_id %}
+      <form method="post" action="/v/{{ v.id }}/delete" class="delete-form"
+            onsubmit="return confirm('Delete this video permanently?');">
+        <button class="btn danger small" type="submit">Delete video</button>
+      </form>
+    {% endif %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">
+  <h2>No videos yet</h2>
+  {% if user and user.id == owner.id %}
+    <p class="muted">Upload your first video to fill this page.</p>
+    <a class="btn primary" href="/upload">Upload a video</a>
+  {% else %}
+    <p class="muted">This channel has not published anything yet.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
