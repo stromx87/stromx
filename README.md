@@ -32,9 +32,19 @@ Demo accounts can be created locally with `python seed.py`. Change their sample 
 
 For PostgreSQL, set `DATABASE_URL` to the provider's connection string. Both standard `postgresql://` and legacy `postgres://` URLs are accepted. Keep credentials in hosting environment variables; never commit them to Git.
 
+## Cloudinary video storage (recommended for the free setup)
+
+STROMX supports Cloudinary for hosted video and thumbnail storage. Add `CLOUDINARY_URL` to the Render service environment using the URL shown in your Cloudinary Console:
+
+`cloudinary://API_KEY:API_SECRET@CLOUD_NAME`
+
+Keep the value private: never commit it to GitHub or paste it into chat. With Cloudinary configured, new video uploads use Cloudinary's large-video uploader, thumbnails use image uploads, playback redirects to Cloudinary's secure CDN, and deleting a video removes its Cloudinary assets. The app can continue using local storage when no remote storage provider is configured.
+
+If you previously configured Cloudflare R2, remove its required `R2_*` environment variables before enabling Cloudinary; configure only one remote provider at a time. Existing media files in local/ephemeral storage are not migrated automatically. Upload them again after enabling Cloudinary.
+
 ## Cloudflare R2 video storage
 
-STROMX supports Cloudflare R2 through its S3-compatible API. When all four required R2 variables are configured, uploads (videos and thumbnails) are stored in R2, playback is streamed from R2 with HTTP byte-range support, and deleting a video removes its R2 objects. When R2 is not configured, local filesystem storage remains available for development.
+STROMX supports Cloudflare R2 through its S3-compatible API. When all four required R2 variables are configured (and `CLOUDINARY_URL` is not set), uploads (videos and thumbnails) are stored in R2, playback is streamed from R2 with HTTP byte-range support, and deleting a video removes its R2 objects. When neither R2 nor Cloudinary is configured, local filesystem storage remains available for development.
 
 Set these environment variables in your hosting service:
 
