@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Create account' if mode == 'signup' else 'Log in' }} · stromx{% endblock %}
+{% block content %}
+<div class="narrow auth">
+  <div class="page-head">
+    <h1>{{ 'Create your stromx account' if mode == 'signup' else 'Welcome back' }}</h1>
+    <p class="muted">
+      {{ 'Free, takes ten seconds.' if mode == 'signup' else 'Log in to upload, comment and subscribe.' }}
+    </p>
+  </div>
+
+  {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="{{ '/signup' if mode == 'signup' else '/login' }}" class="form">
+    <label>Username
+      <input type="text" name="username" required autofocus
+             value="{{ username|default('') }}"
+             placeholder="your_channel_name" pattern="[A-Za-z0-9_]{3,20}">
+    </label>
+    {% if mode == 'signup' %}
+      <label>Display name
+        <input type="text" name="display_name" maxlength="60"
+               value="{{ display_name|default('') }}" placeholder="How your name appears">
+      </label>
+    {% endif %}
+    <label>Password
+      <input type="password" name="password" required minlength="6" placeholder="At least 6 characters">
+    </label>
+    <button class="btn primary" type="submit">{{ 'Sign up' if mode == 'signup' else 'Log in' }}</button>
+  </form>
+
+  <p class="muted small">
+    {% if mode == 'signup' %}
+      Already have an account? <a href="/login">Log in</a>
+    {% else %}
+      New to stromx? <a href="/signup">Create an account</a>
+    {% endif %}
+  </p>
+</div>
+{% endblock %}
