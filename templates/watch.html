@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ v.title }} · stromx{% endblock %}
+{% block main_class %}watch-wrap{% endblock %}
+{% block content %}
+<div class="watch">
+  <section class="player-col">
+    <div class="player">
+      <video controls preload="metadata" playsinline
+             {% if v.thumb %}poster="/media/{{ v.thumb }}"{% endif %}>
+        <source src="/media/{{ v.filename }}" type="{{ v.mime }}">
+        Your browser cannot play this video. <a href="/media/{{ v.filename }}">Download it</a>.
+      </video>
+    </div>
+
+    <h1 class="watch-title">{{ v.title }}</h1>
+
+    <div class="watch-bar">
+      <div class="channel-row">
+        <a class="mini-avatar" href="/c/{{ v.owner.username }}" style="--h: {{ (v.owner.id * 67) % 360 }}">{{ v.owner.initial }}</a>
+        <div class="channel-meta">
+          <a class="channel-name" href="/c/{{ v.owner.username }}">{{ v.owner.display_name }}</a>
+          <span class="muted">{{ subs|fmt }} subscribers</span>
+        </div>
+        {% if user and user.id == v.owner_id %}
+          <span class="pill">Your video</span>
+        {% else %}
+          <form method="post" action="/subscribe/{{ v.owner_id }}">
+            <button class="btn {{ 'ghost' if subscribed else 'primary' }}" type="submit">
+              {{ 'Subscribed' if subscribed else 'Subscribe' }}
+            </button>
+          </form>
+        {% endif %}
+      </div>
+
+      <div class="reactions">
+        <span class="muted">{{ v.views|fmt }} views · {{ v.created_at|ago }}</span>
+        <form method="post" action="/v/{{ v.id }}/like" class="inline">
+          <input type="hidden" name="value" value="1">
+          <button class="btn ghost {{ 'active' if my_like == 1 }}" type="submit">&#9650; {{ like_count|fmt }}</button>
+        </form>
+        <form method="post" action="/v/{{ v.id }}/like" class="inline">
+          <input type="hidden" name="value" value="-1">
+          <button class="btn ghost {{ 'active' if my_like == -1 }}" type="submit">&#9660;</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="description">
+      <p>{{ v.description or 'No description was added for this video.' }}</p>
+      <p class="muted small">{{ v.size|size }} · {{ v.mime }}</p>
+    </div>
+
+    <section id="comments" class="comments">
+      <h2>{{ comments|length }} comment{{ '' if comments|length == 1 else 's' }}</h2>
+      {% if user %}
+        <form method="post" action="/v/{{ v.id }}/comment" class="comment-form">
+          <textarea name="body" rows="3" maxlength="2000" placeholder="Add a comment…" required></textarea>
+          <button class="btn primary" type="submit">Comment</button>
+        </form>
+      {% else %}
+        <p class="muted"><a href="/login">Log in</a> to join the conversation.</p>
+      {% endif %}
+
+      {% for c in comments %}
+        <div class="comment">
+          <div class="mini-avatar" style="--h: {{ (c.user.id * 67) % 360 }}">{{ c.user.initial }}</div>
+          <div>
+            <div class="comment-head">
+              <a href="/c/{{ c.user.username }}">{{ c.user.display_name }}</a>
+              <span class="muted small">{{ c.created_at|ago }}</span>
+            </div>
+            <p class="comment-body">{{ c.body }}</p>
+          </div>
+        </div>
+      {% endfor %}
+    </section>
+  </section>
+
+  <aside class="side-col">
+    <h2 class="side-title">Up next</h2>
+    {% for r in related %}
+      <a class="row-card" href="/watch/{{ r.id }}">
+        <div class="row-thumb" style="--h: {{ (r.id * 47) % 360 }}">
+          {% if r.thumb %}<img src="/media/{{ r.thumb }}" alt="" loading="lazy">{% else %}<span>{{ r.title[0]|upper }}</span>{% endif %}
+        </div>
+        <div class="row-text">
+          <strong>{{ r.title }}</strong>
+          <span class="muted small">{{ r.owner.display_name }}</span>
+          <span class="muted small">{{ r.views|fmt }} views</span>
+        </div>
+      </a>
+    {% else %}
+      <p class="muted small">No other videos yet.</p>
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}
