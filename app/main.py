@@ -8,7 +8,7 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_
@@ -116,27 +116,31 @@ def require_user(user):
 
 
 def safe_name(name: str) -> str:
-    return os.path.basename(name).replace("\\x00", "")
+    return os.path.basename(name).replace("\x00", "")
 
 
 def parse_range(header, size):
-    if not header or not header.startswith("bytes="):
+    """Return (start, end), None for no Range header, or False for an invalid range."""
+    if not header:
         return None
-    spec = header[6:].split(",", 1)[0].strip()
+    if not header.startswith("bytes=") or "," in header:
+        return False
+    spec = header[6:].strip()
     if "-" not in spec:
-        return None
+        return False
     start_s, end_s = spec.split("-", 1)
     try:
         if start_s == "":
             length = int(end_s)
+            if length <= 0:
+                return False
             start, end = max(size - length, 0), size - 1
         else:
             start, end = int(start_s), int(end_s) if end_s else size - 1
     except ValueError:
-        return None
+        return False
     end = min(end, size - 1)
-    return (start, end) if 0 <= start <= end and start < size else None
-
+    return (start, end) if 0 <= start <= end and start < size else False
 
 def iter_file(path, start=0, length=None):
     with open(path, "rb") as fh:
@@ -155,30 +159,51 @@ def iter_file(path, start=0, length=None):
             yield data
 
 
-async def save_upload(upload: UploadFile, allowed, max_mb, prefix=""):
+def valid_file_signature(header: bytes, ext: str, image=False) -> bool:
+    if image:
+        return (
+            (ext in {".jpg", ".jpeg"} and header.startswith(b"\xff\xd8\xff")) or
+            (ext == ".png" and header.startswith(b"\x89PNG\r\n\x1a\n")) or
+            (ext == ".webp" and header[:4] == b"RIFF" and header[8:12] == b"WEBP")
+        )
+    if ext in {".mp4", ".m4v", ".mov"}:
+        return len(header) >= 8 and header[4:8] == b"ftyp"
+    if ext == ".webm":
+        return header.startswith(b"\x1a\x45\xdf\xa3")
+    if ext in {".ogg", ".ogv"}:
+        return header.startswith(b"OggS")
+    return False
+
+async def save_upload(upload: UploadFile, allowed, max_mb, prefix="", image=False):
     ext = os.path.splitext(upload.filename or "")[1].lower()
     if ext not in allowed:
-        raise HTTPException(400, f"File type {ext or 'unknown'} not allowed. Use: {', '.join(sorted(allowed))}")
+        raise HTTPException(400, f"File type {ext or 'unknown'} not allowed.")
+    first = await upload.read(64 * 1024)
+    if not first:
+        raise HTTPException(400, "The uploaded file was empty")
+    if not valid_file_signature(first[:32], ext, image=image):
+        raise HTTPException(400, "The file contents do not match the selected file type.")
     name = f"{prefix}{uuid.uuid4().hex}{ext}"
     path = os.path.join(MEDIA_DIR, name)
     size = 0
     try:
         with open(path, "wb") as out:
-            while chunk := await upload.read(1024 * 1024):
+            chunk = first
+            while chunk:
                 size += len(chunk)
                 if size > max_mb * 1024 * 1024:
                     raise ValueError("too large")
                 out.write(chunk)
+                chunk = await upload.read(1024 * 1024)
     except ValueError:
         if os.path.exists(path):
             os.remove(path)
         raise HTTPException(400, f"File is too large (max {max_mb} MB)")
-    if not size:
+    except Exception:
         if os.path.exists(path):
             os.remove(path)
-        raise HTTPException(400, "The uploaded file was empty")
+        raise
     return name, size
-
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db), user=Depends(current_user)):
@@ -383,7 +408,7 @@ async def upload(title: str = Form(...), description: str = Form(""), file: Uplo
     thumb = None
     if thumbnail and thumbnail.filename:
         try:
-            thumb, _ = await save_upload(thumbnail, IMAGE_EXTS, MAX_IMAGE_MB, prefix="t_")
+            thumb, _ = await save_upload(thumbnail, IMAGE_EXTS, MAX_IMAGE_MB, prefix="t_", image=True)
         except HTTPException:
             os.remove(os.path.join(MEDIA_DIR, filename))
             raise
@@ -422,6 +447,8 @@ def media(name: str, request: Request):
     mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400"}
     rng = parse_range(request.headers.get("range"), size)
+    if rng is False:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}", "Accept-Ranges": "bytes"})
     if rng:
         start, end = rng
         headers.update({"Content-Range": f"bytes {start}-{end}/{size}",
