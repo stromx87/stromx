@@ -21,7 +21,7 @@ from .db import BASE_DIR, MEDIA_DIR, Base, engine, get_db, utcnow
 from .security import hash_password, verify_password
 from . import storage
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 BUILD_STAMP = "2026-12-20"
 SECRET_KEY = os.environ.get("STROMX_SECRET") or secrets.token_urlsafe(48)
 if (os.environ.get("RENDER") or os.environ.get("ENVIRONMENT") == "production") and not os.environ.get("STROMX_SECRET"):
@@ -204,13 +204,13 @@ async def save_upload(upload: UploadFile, allowed, max_mb, prefix="", image=Fals
         if os.path.exists(path):
             os.remove(path)
         raise
-    if storage.R2_ENABLED:
+    if storage.REMOTE_ENABLED:
         try:
             storage.upload_file(path, name, mimetypes.guess_type(name)[0] or "application/octet-stream")
         except Exception:
             if os.path.exists(path):
                 os.remove(path)
-            raise HTTPException(502, "Could not store upload in Cloudflare R2.")
+            raise HTTPException(502, f"Could not store upload in {storage.PROVIDER_NAME}.")
         finally:
             if os.path.exists(path):
                 os.remove(path)
@@ -421,7 +421,7 @@ async def upload(title: str = Form(...), description: str = Form(""), file: Uplo
         try:
             thumb, _ = await save_upload(thumbnail, IMAGE_EXTS, MAX_IMAGE_MB, prefix="t_", image=True)
         except HTTPException:
-            if storage.R2_ENABLED:
+            if storage.REMOTE_ENABLED:
                 storage.delete_file(filename)
             else:
                 local_path = os.path.join(MEDIA_DIR, filename)
@@ -438,7 +438,7 @@ async def upload(title: str = Form(...), description: str = Form(""), file: Uplo
         db.rollback()
         for key in (filename, thumb):
             if key:
-                if storage.R2_ENABLED:
+                if storage.REMOTE_ENABLED:
                     storage.delete_file(key)
                 else:
                     local_path = os.path.join(MEDIA_DIR, key)
@@ -458,7 +458,7 @@ def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(curr
         raise HTTPException(403, "You can only delete your own videos")
     for filename in (video.filename, video.thumb):
         if filename:
-            if storage.R2_ENABLED:
+            if storage.REMOTE_ENABLED:
                 storage.delete_file(os.path.basename(filename))
             else:
                 path = os.path.join(MEDIA_DIR, os.path.basename(filename))
@@ -472,6 +472,11 @@ def delete_video(video_id: int, db: Session = Depends(get_db), user=Depends(curr
 @app.get("/media/{name}")
 def media(name: str, request: Request):
     key = safe_name(name)
+    if storage.CLOUDINARY_ENABLED:
+        public = storage.public_url(key)
+        if not public:
+            raise HTTPException(404, "File not found")
+        return RedirectResponse(public, status_code=307)
     if storage.R2_ENABLED:
         public = storage.public_url(key)
         if public:
