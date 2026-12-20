@@ -34,7 +34,7 @@
 
       <div class="reactions">
         <span class="muted">{{ v.views|fmt }} views · {{ v.created_at|ago }}</span>
-        <form method="post" action="/v/{{ v.id }}/like" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <form method="post" action="/v/{{ v.id }}/like" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="value" value="1">
           <button class="btn ghost {{ 'active' if my_like == 1 }}" type="submit">&#9650; {{ like_count|fmt }}</button>
         </form>
