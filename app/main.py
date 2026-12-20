@@ -19,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import models as m
 from .db import BASE_DIR, MEDIA_DIR, Base, engine, get_db, utcnow
 from .security import hash_password, verify_password
+from . import storage
 
 APP_VERSION = "1.0.1"
 BUILD_STAMP = "2026-12-20"
@@ -203,6 +204,16 @@ async def save_upload(upload: UploadFile, allowed, max_mb, prefix="", image=Fals
         if os.path.exists(path):
             os.remove(path)
         raise
+    if storage.R2_ENABLED:
+        try:
+            storage.upload_file(path, name, mimetypes.guess_type(name)[0] or "application/octet-stream")
+        except Exception:
+            if os.path.exists(path):
+                os.remove(path)
+            raise HTTPException(502, "Could not store upload in Cloudflare R2.")
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
     return name, size
 
 @app.get("/", response_class=HTMLResponse)
@@ -410,13 +421,30 @@ async def upload(title: str = Form(...), description: str = Form(""), file: Uplo
         try:
             thumb, _ = await save_upload(thumbnail, IMAGE_EXTS, MAX_IMAGE_MB, prefix="t_", image=True)
         except HTTPException:
-            os.remove(os.path.join(MEDIA_DIR, filename))
+            if storage.R2_ENABLED:
+                storage.delete_file(filename)
+            else:
+                local_path = os.path.join(MEDIA_DIR, filename)
+                if os.path.isfile(local_path):
+                    os.remove(local_path)
             raise
     video = m.Video(owner_id=user.id, title=title[:200], description=description.strip()[:5000],
                     filename=filename, thumb=thumb,
                     mime=mimetypes.guess_type(filename)[0] or "video/mp4", size=size)
     db.add(video)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        for key in (filename, thumb):
+            if key:
+                if storage.R2_ENABLED:
+                    storage.delete_file(key)
+                else:
+                    local_path = os.path.join(MEDIA_DIR, key)
+                    if os.path.isfile(local_path):
+                        os.remove(local_path)
+        raise
     return RedirectResponse(f"/watch/{video.id}", status_code=303)
 
 
