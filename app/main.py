@@ -129,12 +129,15 @@ def dashboard_data(db):
     parties = db.query(Party).order_by(Party.name).all()
     ledger = db.query(Ledger).order_by(Ledger.entry_date.desc(), Ledger.id.desc()).limit(10).all()
     expenses = db.query(Expense).order_by(Expense.entry_date.desc(), Expense.id.desc()).limit(8).all()
+    month_start = today.replace(day=1)
+    month_end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
+    month_litres = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(
+        MilkEntry.entry_date >= month_start, MilkEntry.entry_date < month_end).scalar()
     return dict(today=today, milk_today=round(float(milk_today or 0),2), revenue_today=round(float(revenue_today or 0),2),
                 expenses_today=round(float(expenses_today or 0),2), animals=animals, milk_entries=milk,
                 parties=parties, ledger=ledger, expenses=expenses,
                 animal_count=db.query(Animal).count(), party_count=db.query(Party).count(),
-                month_litres=round(float(db.query(func.coalesce(func.sum(MilkEntry.litres),0)).filter(
-                    func.strftime("%Y-%m", MilkEntry.entry_date) == today.strftime("%Y-%m")).scalar() or 0),2))
+                month_litres=round(float(month_litres or 0),2))
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
