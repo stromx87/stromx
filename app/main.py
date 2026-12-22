@@ -18,7 +18,6 @@ from .db import BASE_DIR, Base, engine, get_db, utcnow
 
 APP_VERSION = "2.0.0"
 SECRET_KEY = os.environ.get("STROMX_SECRET") or secrets.token_urlsafe(48)
-Base.metadata.create_all(bind=engine)
 
 class Animal(Base):
     __tablename__ = "dairy_animals"
@@ -70,6 +69,10 @@ class Expense(Base):
     amount = Column(Float, nullable=False)
     note = Column(String(240), default="")
     created_at = Column(DateTime, default=utcnow)
+
+
+# Create tables only after every ORM model has been registered.
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="DairyDesk", version=APP_VERSION, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
