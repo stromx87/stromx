@@ -186,3 +186,97 @@ p { margin: 0; }
   .channel-head { padding: 18px; }
   .mini-avatar.big { width: 64px; height: 64px; font-size: 26px; }
 }
+
+
+/* OPTIC smoked-glass visual system — applied to the existing STROMX UI */
+:root {
+  --bg: #080a0f;
+  --bg-elev: rgba(18, 23, 34, .82);
+  --bg-card: rgba(19, 25, 37, .78);
+  --line: rgba(220, 232, 255, .11);
+  --text: #f3f6fc;
+  --muted: #8791a5;
+  --accent: #82e8d0;
+  --accent-soft: #b1f5e5;
+  --danger: #ff6b82;
+  --radius: 18px;
+}
+body {
+  background:
+    radial-gradient(ellipse 760px 420px at 50% -190px, rgba(75, 119, 143, .28), transparent 72%),
+    radial-gradient(ellipse 520px 360px at 100% 8%, rgba(62, 106, 117, .10), transparent 70%),
+    var(--bg);
+}
+.topbar {
+  background: rgba(8, 10, 15, .78);
+  border-bottom-color: rgba(220, 232, 255, .10);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+.brand-mark {
+  border-radius: 12px;
+  background: linear-gradient(145deg, #a4f8e4, #387d78);
+  color: #07110f;
+  box-shadow: 0 0 28px rgba(101, 217, 197, .18), inset 0 1px rgba(255,255,255,.65);
+}
+.search, .description, .empty, .channel-head, .channel-chip, .row-card,
+.form input[type="text"], .form input[type="password"], .form textarea,
+.comment-form textarea, .form input[type="file"] {
+  background: linear-gradient(145deg, rgba(24, 31, 44, .78), rgba(12, 16, 24, .86));
+  border-color: rgba(220, 232, 255, .12);
+  box-shadow: inset 0 1px rgba(255,255,255,.035), 0 12px 34px rgba(0,0,0,.13);
+}
+.search:focus-within, .form input:focus, .form textarea:focus,
+.comment-form textarea:focus { border-color: rgba(130, 232, 208, .62); }
+.search button { background: rgba(255,255,255,.045); border-left-color: var(--line); }
+.search button:hover { background: rgba(130,232,208,.18); color: var(--accent-soft); }
+.btn {
+  border-radius: 999px;
+  border-color: rgba(220,232,255,.13);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.btn.primary {
+  color: #07110f;
+  background: linear-gradient(145deg, #a4f8e4, #65cdb8);
+  border-color: rgba(180,255,239,.62);
+  box-shadow: 0 5px 20px rgba(86,205,180,.15), inset 0 1px rgba(255,255,255,.65);
+}
+.btn.primary:hover { color: #07110f; background: linear-gradient(145deg, #c0ffef, #79dfc9); }
+.btn.ghost { background: rgba(255,255,255,.035); border-color: rgba(220,232,255,.14); }
+.btn.ghost:hover, .btn.ghost.active {
+  color: #eafffa;
+  background: rgba(130,232,208,.12);
+  border-color: rgba(130,232,208,.45);
+}
+.pill { color: #b1f5e5; background: rgba(130,232,208,.11); border: 1px solid rgba(130,232,208,.18); }
+.thumb {
+  border: 1px solid rgba(255,255,255,.10);
+  background:
+    radial-gradient(ellipse at 28% 0%, hsla(var(--h, 175), 52%, 46%, .48), transparent 62%),
+    linear-gradient(145deg, #1b2935, #0d121b 76%);
+  box-shadow: inset 0 1px rgba(255,255,255,.08);
+}
+.card { transition: transform .22s ease, filter .22s ease; }
+.card:hover { transform: translateY(-3px); }
+.card:hover .thumb { box-shadow: 0 18px 36px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.12); }
+.card:hover .card-title, .brand:hover .brand-text { color: var(--accent-soft); }
+.mini-avatar, .avatar {
+  border: 1px solid rgba(255,255,255,.13);
+  box-shadow: inset 0 1px rgba(255,255,255,.15);
+}
+.player {
+  border-color: rgba(220,232,255,.14);
+  box-shadow: 0 22px 58px rgba(0,0,0,.48), 0 0 0 1px rgba(255,255,255,.025);
+}
+.description { border-radius: 18px; }
+.channel-head {
+  background:
+    radial-gradient(ellipse at 10% 0%, rgba(130,232,208,.10), transparent 60%),
+    linear-gradient(145deg, rgba(24,31,44,.82), rgba(12,16,24,.90));
+}
+.row-card:hover { background: rgba(130,232,208,.055); }
+.foot { border-top-color: rgba(220,232,255,.09); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
