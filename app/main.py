@@ -99,11 +99,11 @@ def parse_range(header, size):
 
 def valid_file_signature(header: bytes, ext: str, image=False) -> bool:
     if image:
-        return ((ext in {".jpg", ".jpeg"} and header.startswith(b"\\xff\\xd8\\xff")) or
-                (ext == ".png" and header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")) or
+        return ((ext in {".jpg", ".jpeg"} and header.startswith(b"\xff\xd8\xff")) or
+                (ext == ".png" and header.startswith(b"\x89PNG\r\n\x1a\n")) or
                 (ext == ".webp" and header[:4] == b"RIFF" and header[8:12] == b"WEBP"))
     if ext in {".mp4", ".m4v", ".mov"}: return len(header) >= 8 and header[4:8] == b"ftyp"
-    if ext == ".webm": return header.startswith(b"\\x1a\\x45\\xdf\\xa3")
+    if ext == ".webm": return header.startswith(b"\x1a\x45\xdf\xa3")
     if ext in {".ogg", ".ogv"}: return header.startswith(b"OggS")
     return False
 
