@@ -14,5 +14,3 @@ services:
         value: "1"
       - key: STROMX_DATA_DIR
         value: /tmp/stromx-data
-      - key: STROMX_MAX_VIDEO_MB
-        value: "100"
