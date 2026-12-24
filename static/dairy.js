@@ -23,4 +23,27 @@ document.querySelectorAll('.primary-btn').forEach(btn=>{btn.addEventListener('po
 // OPTIC interaction 9 — Dynamic Call: phone values can be tapped to call when displayed.
 document.querySelectorAll('[data-phone]').forEach(el=>el.addEventListener('click',()=>{const n=el.dataset.phone.replace(/[^+0-9]/g,'');if(n)location.href='tel:'+n}));
 function toast(msg){const el=document.getElementById('toast');if(!el)return;el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1800)}
+
+ // DairyDesk milk pricing: FAT-only chart rate (FAT × ₹9); SNF is stored for records.
+ const milkForm=document.querySelector('form[action="/milk"]');
+ if(milkForm){
+   const litres=milkForm.querySelector('[name="litres"]');
+   const fat=milkForm.querySelector('[name="fat"]');
+   const snf=milkForm.querySelector('[name="snf"]');
+   const rate=milkForm.querySelector('[name="rate"]');
+   const ratePreview=document.getElementById('milk-rate-preview');
+   const amountPreview=document.getElementById('milk-amount-preview');
+   const updateMilkTotal=()=>{
+     const l=Math.max(0,Number(litres.value)||0);
+     const f=Math.max(0,Number(fat.value)||0);
+     const r=Math.round((f*9+Number.EPSILON)*100)/100;
+     const total=Math.round((l*r+Number.EPSILON)*100)/100;
+     rate.value=r.toFixed(2);
+     if(ratePreview)ratePreview.textContent='₹'+r.toFixed(2)+'/L';
+     if(amountPreview)amountPreview.textContent='₹'+total.toFixed(2);
+   };
+   [litres,fat,snf].forEach(el=>el.addEventListener('input',updateMilkTotal));
+   updateMilkTotal();
+ }
+
 })();
