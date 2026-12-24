@@ -159,6 +159,7 @@ def add_animal(tag: str = Form(...), name: str = Form(""), breed: str = Form("")
 def add_milk(party_name: str = Form(""), entry_date: str = Form(""), shift: str = Form("Morning"), litres: str = Form(...), fat: str = Form("0"), snf: str = Form("0"), rate: str = Form("0"), db: Session = Depends(get_db)):
     l, f, s, r = money(litres), money(fat), money(snf), money(rate)
     if l <= 0 or f > 20 or s > 20: raise HTTPException(400, "Check litres, FAT and SNF values.")
+    r = round(f * 9, 2)  # DairyDesk FAT-only chart: ₹9 per FAT point; SNF is recorded but not priced.
     db.add(MilkEntry(party_name=party_name.strip()[:100], entry_date=safe_date(entry_date), shift=shift, litres=l, fat=f, snf=s, rate=r, amount=round(l*r,2)))
     db.commit()
     return RedirectResponse("/#milk", status_code=303)
