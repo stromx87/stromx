@@ -277,3 +277,6 @@ button,a,.quick-action{touch-action:manipulation}
 .range-dot{width:7px;height:7px;border-radius:50%;background:#9de16e;box-shadow:0 0 10px #9de16e}
 @media(max-width:900px){.report-grid-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.report-filter{display:grid;grid-template-columns:1fr 1fr}.report-filter label:first-child{grid-column:1/-1}.report-apply,.report-download{width:100%;justify-content:center}.report-grid-four{grid-template-columns:1fr 1fr}.report-total{font-size:20px}.report-ledger{flex-direction:column}.report-ledger>div{width:100%}.icon-tabs{overflow-x:auto;flex-wrap:nowrap}.icon-tabs .tab{white-space:nowrap}}
+
+.hero-cow-icon{position:relative;z-index:1;display:grid;place-items:center;width:132px;height:132px;border:1px solid rgba(183,232,190,.2);border-radius:38px;background:linear-gradient(145deg,rgba(171,229,173,.15),rgba(112,183,163,.05));box-shadow:inset 0 1px rgba(255,255,255,.12),0 18px 45px rgba(0,0,0,.18);backdrop-filter:blur(14px)}
+.hero-cow-icon svg{width:82px;height:82px;fill:none;stroke:#bcebbd;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
