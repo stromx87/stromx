@@ -4,7 +4,7 @@ import io
 import os
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -136,11 +136,19 @@ def dashboard_data(db):
     month_end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
     month_litres = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(
         MilkEntry.entry_date >= month_start, MilkEntry.entry_date < month_end).scalar()
+    week_start = today - timedelta(days=today.weekday())
+    def totals(start, end):
+        milk_value = db.query(func.coalesce(func.sum(MilkEntry.amount), 0)).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).scalar()
+        litres_value = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).scalar()
+        expense_value = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(Expense.entry_date >= start, Expense.entry_date < end).scalar()
+        return round(float(milk_value or 0), 2), round(float(litres_value or 0), 2), round(float(expense_value or 0), 2)
+    week_revenue, week_litres, week_expenses = totals(week_start, today + timedelta(days=1))
+    month_revenue, _, month_expenses = totals(month_start, today + timedelta(days=1))
     return dict(today=today, milk_today=round(float(milk_today or 0),2), revenue_today=round(float(revenue_today or 0),2),
                 expenses_today=round(float(expenses_today or 0),2), animals=animals, milk_entries=milk,
                 parties=parties, ledger=ledger, expenses=expenses,
                 animal_count=db.query(Animal).count(), party_count=db.query(Party).count(),
-                month_litres=round(float(month_litres or 0),2))
+                month_litres=round(float(month_litres or 0),2), week_start=week_start, month_start=month_start, week_revenue=week_revenue, week_litres=week_litres, week_expenses=week_expenses, week_net=round(week_revenue-week_expenses,2), month_revenue=month_revenue, month_expenses=month_expenses, month_net=round(month_revenue-month_expenses,2))
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
@@ -195,6 +203,29 @@ def export_csv(db: Session = Depends(get_db)):
     output.seek(0)
     return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="dairy-milk-report.csv"'})
+
+@app.get("/reports.csv")
+def reports_csv(period: str = "monthly", db: Session = Depends(get_db)):
+    today = date.today()
+    if period == "weekly":
+        start = today - timedelta(days=today.weekday())
+        filename = "dairy-weekly-report.csv"
+    else:
+        start = today.replace(day=1)
+        filename = "dairy-monthly-report.csv"
+    end = today + timedelta(days=1)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Date", "Record type", "Description", "Litres", "FAT", "SNF", "Rate", "Amount (INR)"])
+    for row in db.query(MilkEntry).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).order_by(MilkEntry.entry_date, MilkEntry.id).all():
+        writer.writerow([row.entry_date, "Milk", f"{row.party_name or 'Farm'} · {row.shift}", row.litres, row.fat, row.snf, row.rate, row.amount])
+    for row in db.query(Expense).filter(Expense.entry_date >= start, Expense.entry_date < end).order_by(Expense.entry_date, Expense.id).all():
+        writer.writerow([row.entry_date, "Expense", f"{row.category} · {row.note}", "", "", "", "", row.amount])
+    for row in db.query(Ledger).filter(Ledger.entry_date >= start, Ledger.entry_date < end).order_by(Ledger.entry_date, Ledger.id).all():
+        writer.writerow([row.entry_date, f"Ledger {row.kind}", f"{row.party_name} · {row.note}", "", "", "", "", row.amount])
+    output.seek(0)
+    return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 @app.get("/healthz")
 def healthz():
