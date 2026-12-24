@@ -280,3 +280,43 @@ button,a,.quick-action{touch-action:manipulation}
 
 .hero-cow-icon{position:relative;z-index:1;display:grid;place-items:center;width:132px;height:132px;border:1px solid rgba(183,232,190,.2);border-radius:38px;background:linear-gradient(145deg,rgba(171,229,173,.15),rgba(112,183,163,.05));box-shadow:inset 0 1px rgba(255,255,255,.12),0 18px 45px rgba(0,0,0,.18);backdrop-filter:blur(14px)}
 .hero-cow-icon svg{width:82px;height:82px;fill:none;stroke:#bcebbd;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+
+/* Navya Dairy brand refresh */
+.top{background:linear-gradient(110deg,#071a1c 0%,#08131c 55%,#09271f 100%);border-bottom:1px solid #42d9ad55;box-shadow:0 10px 35px #0005}
+.navya-brand{gap:13px}
+.navya-logo{width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 0 13px #21e6a155)}
+.brand-copy{display:flex;flex-direction:column;gap:2px}
+.brand-name{font:800 25px Manrope,sans-serif;letter-spacing:-1px;color:#f2fff9}
+.brand-name b{color:#8af05d}
+.brand-copy small{font:700 8px 'DM Sans',sans-serif;letter-spacing:1.8px;color:#8db5a7}
+.top-right{margin-left:auto}
+.export{background:linear-gradient(135deg,#b7ff6b,#22dba3);color:#06241b;border:1px solid #b9ffd2;box-shadow:0 0 18px #27e4a533}
+.welcome{background:radial-gradient(ellipse at 85% 20%,#1b695044,transparent 42%),linear-gradient(120deg,#0b1e29,#102d2b 70%,#0b2423);border:1px solid #5bd8c477;box-shadow:inset 0 1px #ffffff1c,0 18px 48px #00110f55;color:#f2fff9}
+.welcome .eyebrow{color:#8be9bb}
+.welcome h1{color:#f4fff9}
+.welcome h1 em{color:#9cf16a}
+.welcome .sub{color:#b5d2c8}
+.hero-cow-icon{color:#9af46c}
+.art-ring{border-color:#5ad9ad66}
+.stat,.surface{background:linear-gradient(145deg,#112632eF,#0b1a22f2);border:1px solid #6ab6b366;box-shadow:inset 0 1px #ffffff16,0 16px 42px #0004;color:#effff8;backdrop-filter:blur(18px)}
+.stat-label,.stat-foot,.eyebrow,.count,.report-caption{color:#94b5a8}
+.stat-icon,.quick-action>span:first-child,.cow,.expense-dot{background:linear-gradient(145deg,#174b43,#102d34);color:#a8f77a;border:1px solid #59d5a766}
+.surface h3,.section-head h2,.quick-action,.animal b,.expense-row b{color:#edfff7}
+.quick{background:linear-gradient(145deg,#102d2b,#0b1b25)}
+.quick-action{border-top-color:#ffffff18}
+.quick-action small,.animal small,.expense-row small{color:#9bb9ad}
+th{color:#9fc4b6;border-color:#ffffff24}
+td{color:#d5eee4;border-color:#ffffff16}
+td:last-child{color:#9af16d}
+.form label{color:#b0d0c3}
+.form input,.form select,.form textarea{background:#071820;border-color:#37645c;color:#edfff7}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:#70e6a3;box-shadow:0 0 0 3px #70e6a322}
+.primary-btn{background:linear-gradient(120deg,#24b982,#8bdc55);color:#06251b;box-shadow:0 7px 22px #24d39b25}
+.primary-btn:hover{background:linear-gradient(120deg,#35d59a,#a5f46b)}
+.tabs{background:#0b1c25;border:1px solid #4f9e8b55;box-shadow:inset 0 1px #ffffff12}
+.tab{color:#a7c8bc}
+.tab.active{background:linear-gradient(135deg,#174e40,#17313a);color:#a8f47a;box-shadow:0 0 20px #25d99a25,inset 0 0 0 1px #63d9a766}
+footer{color:#6f9a8b}
+.toast{background:#0b3028;border:1px solid #54d5a477}
+@media(max-width:600px){.navya-logo{width:45px;height:45px}.brand-name{font-size:21px}.brand-copy small{font-size:7px;letter-spacing:1.2px}.export{padding:9px 11px}}
