@@ -7,6 +7,13 @@ tabs.forEach(t=>t.addEventListener('click',()=>activate(t.dataset.tab)));
 document.querySelectorAll('[data-bottom-tab]').forEach(t=>t.addEventListener('click',()=>{const id=t.dataset.bottomTab;activate(id);if(id==='parties'&&window.matchMedia('(max-width: 760px)').matches){setTimeout(()=>document.getElementById('add-customer-form')?.scrollIntoView({behavior:'smooth',block:'start'}),80)}}));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>activate(b.dataset.go)));
 if(location.hash){const id=location.hash.slice(1);if(validTab(id))activate(id)}
+const reportFilter=document.getElementById('report-filter');
+if(reportFilter){
+ const period=document.getElementById('report-period');
+ const syncReportFields=()=>{document.getElementById('days-field').hidden=period.value!=='days';document.getElementById('from-field').hidden=period.value!=='custom';document.getElementById('to-field').hidden=period.value!=='custom';};
+ period.addEventListener('change',syncReportFields);syncReportFields();
+ reportFilter.addEventListener('submit',()=>{const url=new URL(reportFilter.action,location.href);url.hash='reports';reportFilter.action=url.pathname+url.search+url.hash;});
+}
 // Keep all app navigation working even if a button is added later.
 document.addEventListener('click',e=>{
  const tab=e.target.closest('[data-tab]');
