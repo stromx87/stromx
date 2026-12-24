@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080f12"><title>DairyDesk · Dairy management</title><link rel="stylesheet" href="/static/dairy.css?v=5"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080f12"><title>DairyDesk · Dairy management</title><link rel="stylesheet" href="/static/dairy.css?v=6"></head>
 <body>
 <header class="top"><a class="brand" href="/"><span class="logo">D</span><span>DAIRY<span class="accent">DESK</span><small>FARM & MILK MANAGEMENT</small></span></a><div class="top-right"><span class="live"><i></i> LIVE FARM RECORDS</span><a class="export" href="/export.csv">↓ Export report</a></div></header>
 <main class="shell">
-<section class="welcome"><div><p class="eyebrow">DAILY OVERVIEW · {{ today.strftime('%d %b %Y') }}</p><h1>Your dairy, <em>in control.</em></h1><p class="sub">Milk collection, cattle health and business accounts — all in one place.</p></div><div class="welcome-art"><span>🐄</span><span class="art-ring"></span></div></section>
+<section class="welcome"><div><p class="eyebrow">DAILY OVERVIEW · {{ today.strftime('%d %b %Y') }}</p><h1>Your dairy, <em>in control.</em></h1><p class="sub">Milk collection, cattle health and business accounts — all in one place.</p></div><div class="welcome-art"><span class="hero-cow-icon"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M13 23 7 12l15 5 6-5h10l6 5 15-5-6 11v15c0 8-6 14-14 14H27c-8 0-14-6-14-14zM24 32h.1M40 32h.1M27 42c3 3 7 3 10 0M22 52v5m20-5v5"/></svg></span><span class="art-ring"></span></div></section>
 <section class="stats">
 <article class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24"><path d="M9 3h6l1 4 3 4v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8l3-4zM8 7h8"/></svg></span><span class="stat-label">MILK COLLECTED TODAY</span><strong>{{ '%.2f'|format(milk_today) }} <small>L</small></strong><span class="stat-foot">This month {{ '%.1f'|format(month_litres) }} L</span></article>
 <article class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24"><path d="M7 4h10M7 8h10M9 4c5 0 5 7 0 7H7l9 9"/></svg></span><span class="stat-label">TODAY'S MILK VALUE</span><strong>₹{{ '%.2f'|format(revenue_today) }}</strong><span class="stat-foot">Based on recorded rates</span></article>
@@ -52,5 +52,5 @@
   <button type="button" class="mobile-nav-item" data-bottom-tab="milk" aria-label="Milk entry"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24"><path d="M9 3h6l1 4 3 4v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8l3-4z"/></svg></span><span>Milk Entry</span></button>
   <button type="button" class="mobile-nav-item" data-bottom-tab="parties" aria-label="Add customer"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Add Customer</span></button>
 </nav>
-<div class="toast" id="toast" role="status"></div><script src="/static/dairy.js?v=5"></script>
+<div class="toast" id="toast" role="status"></div><script src="/static/dairy.js?v=6"></script>
 </body></html>
