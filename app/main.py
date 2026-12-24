@@ -158,10 +158,11 @@ def dashboard_data(db, report_period="weekly", report_days=7, report_from="", re
         except (ValueError, TypeError): report_end = today
         if report_end < report_start:
             report_start, report_end = report_end, report_start
-        today = report_end
     else:
         report_start = today - timedelta(days=report_days - 1)
-    report_end = today
+        report_end = today
+    if report_period != "custom":
+        report_end = today
     end_exclusive = report_end + timedelta(days=1)
 
     milk_value = db.query(func.coalesce(func.sum(MilkEntry.amount), 0)).filter(MilkEntry.entry_date >= report_start, MilkEntry.entry_date < end_exclusive).scalar()
