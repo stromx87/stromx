@@ -1,7 +1,7 @@
 (() => {
 const tabs=[...document.querySelectorAll('.tab')], panels=[...document.querySelectorAll('.panel')];
-function activate(id){tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab===id));panels.forEach(p=>p.classList.toggle('active',p.id===id));history.replaceState(null,'','#'+id)}
-tabs.forEach(t=>t.addEventListener('click',()=>activate(t.dataset.tab)));
+function activate(id){tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab===id));panels.forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('[data-bottom-tab]').forEach(t=>t.classList.toggle('active',t.dataset.bottomTab===id));history.replaceState(null,'','#'+id)}
+tabs.forEach(t=>t.addEventListener('click',()=>activate(t.dataset.tab)));\ndocument.querySelectorAll('[data-bottom-tab]').forEach(t=>t.addEventListener('click',()=>{const id=t.dataset.bottomTab;activate(id);if(id==='parties'&&window.matchMedia('(max-width: 760px)').matches){setTimeout(()=>document.getElementById('add-customer-form')?.scrollIntoView({behavior:'smooth',block:'start'}),80)}}));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>activate(b.dataset.go)));
 if(location.hash){const id=location.hash.slice(1);if(document.getElementById(id)&&tabs.some(t=>t.dataset.tab===id))activate(id)}
 // OPTIC interaction 1 — OTP Fusion: one-time-code style focus progression for quick entry.
