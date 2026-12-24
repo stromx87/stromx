@@ -1,9 +1,21 @@
 (() => {
 const tabs=[...document.querySelectorAll('.tab')], panels=[...document.querySelectorAll('.panel')];
-function activate(id){tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab===id));panels.forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('[data-bottom-tab]').forEach(t=>t.classList.toggle('active',t.dataset.bottomTab===id));history.replaceState(null,'','#'+id)}
-tabs.forEach(t=>t.addEventListener('click',()=>activate(t.dataset.tab)));\ndocument.querySelectorAll('[data-bottom-tab]').forEach(t=>t.addEventListener('click',()=>{const id=t.dataset.bottomTab;activate(id);if(id==='parties'&&window.matchMedia('(max-width: 760px)').matches){setTimeout(()=>document.getElementById('add-customer-form')?.scrollIntoView({behavior:'smooth',block:'start'}),80)}}));
+const validTab=id=>panels.some(p=>p.id===id);
+
+function activate(id){if(!validTab(id))return;tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab===id));panels.forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('[data-bottom-tab]').forEach(t=>t.classList.toggle('active',t.dataset.bottomTab===id));history.replaceState(null,'','#'+id)}
+tabs.forEach(t=>t.addEventListener('click',()=>activate(t.dataset.tab)));
+document.querySelectorAll('[data-bottom-tab]').forEach(t=>t.addEventListener('click',()=>{const id=t.dataset.bottomTab;activate(id);if(id==='parties'&&window.matchMedia('(max-width: 760px)').matches){setTimeout(()=>document.getElementById('add-customer-form')?.scrollIntoView({behavior:'smooth',block:'start'}),80)}}));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>activate(b.dataset.go)));
-if(location.hash){const id=location.hash.slice(1);if(document.getElementById(id)&&tabs.some(t=>t.dataset.tab===id))activate(id)}
+if(location.hash){const id=location.hash.slice(1);if(validTab(id))activate(id)}
+// Keep all app navigation working even if a button is added later.
+document.addEventListener('click',e=>{
+ const tab=e.target.closest('[data-tab]');
+ const go=e.target.closest('[data-go]');
+ const bottom=e.target.closest('[data-bottom-tab]');
+ if(tab)activate(tab.dataset.tab);
+ else if(go)activate(go.dataset.go);
+ else if(bottom){activate(bottom.dataset.bottomTab);if(bottom.dataset.bottomTab==='parties'&&matchMedia('(max-width:760px)').matches)document.getElementById('add-customer-form')?.scrollIntoView({behavior:'smooth',block:'start'});}
+});
 // OPTIC interaction 1 — OTP Fusion: one-time-code style focus progression for quick entry.
 document.querySelectorAll('input[inputmode="numeric"][data-otp]').forEach((input,i,all)=>input.addEventListener('input',()=>{if(input.value.length&&all[i+1])all[i+1].focus()}));
 // OPTIC interaction 2 — Liquid Tabs: smooth active indicator via the tab transition.
