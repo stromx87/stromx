@@ -122,7 +122,7 @@ def safe_date(value):
     try: return date.fromisoformat(value)
     except (ValueError, TypeError): return date.today()
 
-def dashboard_data(db):
+def dashboard_data(db, report_period="weekly", report_days=7, report_from="", report_to=""):
     today = date.today()
     milk_today = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(MilkEntry.entry_date == today).scalar()
     revenue_today = db.query(func.coalesce(func.sum(MilkEntry.amount), 0)).filter(MilkEntry.entry_date == today).scalar()
@@ -136,23 +136,56 @@ def dashboard_data(db):
     month_end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
     month_litres = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(
         MilkEntry.entry_date >= month_start, MilkEntry.entry_date < month_end).scalar()
-    week_start = today - timedelta(days=today.weekday())
-    def totals(start, end):
-        milk_value = db.query(func.coalesce(func.sum(MilkEntry.amount), 0)).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).scalar()
-        litres_value = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).scalar()
-        expense_value = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(Expense.entry_date >= start, Expense.entry_date < end).scalar()
-        return round(float(milk_value or 0), 2), round(float(litres_value or 0), 2), round(float(expense_value or 0), 2)
-    week_revenue, week_litres, week_expenses = totals(week_start, today + timedelta(days=1))
-    month_revenue, _, month_expenses = totals(month_start, today + timedelta(days=1))
-    return dict(today=today, milk_today=round(float(milk_today or 0),2), revenue_today=round(float(revenue_today or 0),2),
-                expenses_today=round(float(expenses_today or 0),2), animals=animals, milk_entries=milk,
-                parties=parties, ledger=ledger, expenses=expenses,
-                animal_count=db.query(Animal).count(), party_count=db.query(Party).count(),
-                month_litres=round(float(month_litres or 0),2), week_start=week_start, month_start=month_start, week_revenue=week_revenue, week_litres=week_litres, week_expenses=week_expenses, week_net=round(week_revenue-week_expenses,2), month_revenue=month_revenue, month_expenses=month_expenses, month_net=round(month_revenue-month_expenses,2))
+
+    try:
+        report_days = max(1, min(int(report_days), 3650))
+    except (TypeError, ValueError):
+        report_days = 7
+    report_period = report_period if report_period in {"weekly", "ten_day", "monthly", "total", "days", "custom"} else "weekly"
+    if report_period == "weekly":
+        report_start = today - timedelta(days=6)
+    elif report_period == "ten_day":
+        report_start = today - timedelta(days=9)
+    elif report_period == "monthly":
+        report_start = month_start
+    elif report_period == "total":
+        dates = [db.query(func.min(model.entry_date)).scalar() for model in (MilkEntry, Expense, Ledger)]
+        report_start = min((d for d in dates if d is not None), default=today)
+    elif report_period == "custom":
+        try: report_start = date.fromisoformat(report_from)
+        except (ValueError, TypeError): report_start = today - timedelta(days=6)
+        try: report_end = date.fromisoformat(report_to)
+        except (ValueError, TypeError): report_end = today
+        if report_end < report_start:
+            report_start, report_end = report_end, report_start
+        today = report_end
+    else:
+        report_start = today - timedelta(days=report_days - 1)
+    report_end = today
+    end_exclusive = report_end + timedelta(days=1)
+
+    milk_value = db.query(func.coalesce(func.sum(MilkEntry.amount), 0)).filter(MilkEntry.entry_date >= report_start, MilkEntry.entry_date < end_exclusive).scalar()
+    report_litres = db.query(func.coalesce(func.sum(MilkEntry.litres), 0)).filter(MilkEntry.entry_date >= report_start, MilkEntry.entry_date < end_exclusive).scalar()
+    report_expenses = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(Expense.entry_date >= report_start, Expense.entry_date < end_exclusive).scalar()
+    report_credit = db.query(func.coalesce(func.sum(Ledger.amount), 0)).filter(Ledger.entry_date >= report_start, Ledger.entry_date < end_exclusive, func.lower(Ledger.kind) == "credit").scalar()
+    report_debit = db.query(func.coalesce(func.sum(Ledger.amount), 0)).filter(Ledger.entry_date >= report_start, Ledger.entry_date < end_exclusive, func.lower(Ledger.kind) == "debit").scalar()
+    return dict(today=date.today(), milk_today=round(float(milk_today or 0),2), revenue_today=round(float(revenue_today or 0),2),
+        expenses_today=round(float(expenses_today or 0),2), animals=animals, milk_entries=milk,
+        parties=parties, ledger=ledger, expenses=expenses,
+        animal_count=db.query(Animal).count(), party_count=db.query(Party).count(),
+        month_litres=round(float(month_litres or 0),2),
+        report_period=report_period, report_days=report_days, report_from=report_start.isoformat(), report_to=report_end.isoformat(),
+        report_start=report_start, report_end=report_end,
+        report_revenue=round(float(milk_value or 0),2), report_litres=round(float(report_litres or 0),2),
+        report_expenses=round(float(report_expenses or 0),2), report_credit=round(float(report_credit or 0),2),
+        report_debit=round(float(report_debit or 0),2),
+        report_net=round(float(milk_value or 0)-float(report_expenses or 0),2))
+
 
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request, db: Session = Depends(get_db)):
-    return templates.TemplateResponse(request, "dairy.html", dashboard_data(db))
+def home(request: Request, period: str = "weekly", days: int = 7, start_date: str = "", end_date: str = "", db: Session = Depends(get_db)):
+    data = dashboard_data(db, period, days, start_date, end_date)
+    return templates.TemplateResponse(request, "dairy.html", data)
 
 @app.post("/animals")
 def add_animal(tag: str = Form(...), name: str = Form(""), breed: str = Form(""), status: str = Form("Active"), notes: str = Form(""), db: Session = Depends(get_db)):
@@ -205,25 +238,35 @@ def export_csv(db: Session = Depends(get_db)):
         headers={"Content-Disposition": 'attachment; filename="dairy-milk-report.csv"'})
 
 @app.get("/reports.csv")
-def reports_csv(period: str = "monthly", db: Session = Depends(get_db)):
+def reports_csv(period: str = "weekly", days: int = 7, start_date: str = "", end_date: str = "", db: Session = Depends(get_db)):
     today = date.today()
-    if period == "weekly":
-        start = today - timedelta(days=today.weekday())
-        filename = "dairy-weekly-report.csv"
-    else:
-        start = today.replace(day=1)
-        filename = "dairy-monthly-report.csv"
-    end = today + timedelta(days=1)
+    try: days = max(1, min(int(days), 3650))
+    except (TypeError, ValueError): days = 7
+    if period == "weekly": start, end = today - timedelta(days=6), today
+    elif period == "ten_day": start, end = today - timedelta(days=9), today
+    elif period == "monthly": start, end = today.replace(day=1), today
+    elif period == "total":
+        dates = [db.query(func.min(model.entry_date)).scalar() for model in (MilkEntry, Expense, Ledger)]
+        start, end = min((d for d in dates if d is not None), default=today), today
+    elif period == "custom":
+        try: start = date.fromisoformat(start_date)
+        except (ValueError, TypeError): start = today - timedelta(days=6)
+        try: end = date.fromisoformat(end_date)
+        except (ValueError, TypeError): end = today
+        if end < start: start, end = end, start
+    else: start, end = today - timedelta(days=days-1), today
+    end_exclusive = end + timedelta(days=1)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["Date", "Record type", "Description", "Litres", "FAT", "SNF", "Rate", "Amount (INR)"])
-    for row in db.query(MilkEntry).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end).order_by(MilkEntry.entry_date, MilkEntry.id).all():
+    for row in db.query(MilkEntry).filter(MilkEntry.entry_date >= start, MilkEntry.entry_date < end_exclusive).order_by(MilkEntry.entry_date, MilkEntry.id).all():
         writer.writerow([row.entry_date, "Milk", f"{row.party_name or 'Farm'} · {row.shift}", row.litres, row.fat, row.snf, row.rate, row.amount])
-    for row in db.query(Expense).filter(Expense.entry_date >= start, Expense.entry_date < end).order_by(Expense.entry_date, Expense.id).all():
+    for row in db.query(Expense).filter(Expense.entry_date >= start, Expense.entry_date < end_exclusive).order_by(Expense.entry_date, Expense.id).all():
         writer.writerow([row.entry_date, "Expense", f"{row.category} · {row.note}", "", "", "", "", row.amount])
-    for row in db.query(Ledger).filter(Ledger.entry_date >= start, Ledger.entry_date < end).order_by(Ledger.entry_date, Ledger.id).all():
+    for row in db.query(Ledger).filter(Ledger.entry_date >= start, Ledger.entry_date < end_exclusive).order_by(Ledger.entry_date, Ledger.id).all():
         writer.writerow([row.entry_date, f"Ledger {row.kind}", f"{row.party_name} · {row.note}", "", "", "", "", row.amount])
     output.seek(0)
+    filename = f"dairy-report-{period}-{start.isoformat()}-to-{end.isoformat()}.csv"
     return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
